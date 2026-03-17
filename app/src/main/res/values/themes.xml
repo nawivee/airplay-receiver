@@ -1,0 +1,4 @@
+<resources>
+
+    <style name="Theme.AndroidAirCastReceiver" parent="Theme.AppCompat.DayNight.NoActionBar" />
+</resources>

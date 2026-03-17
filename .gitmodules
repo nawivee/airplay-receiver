@@ -1,0 +1,3 @@
+[submodule "app/src/main/cpp/UxPlay"]
+	path = app/src/main/cpp/UxPlay
+	url = https://github.com/antimof/UxPlay
