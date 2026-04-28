@@ -27,10 +27,10 @@
 #include <pthread.h>
 
 extern "C" {
-#include "UxPlay/lib/raop.h"
-#include "UxPlay/lib/dnssd.h"
-#include "UxPlay/lib/logger.h"
-#include "UxPlay/lib/stream.h"
+#include "raop.h"
+#include "dnssd.h"
+#include "logger.h"
+#include "stream.h"
 }
 
 #define LOG_TAG  "AircastJNI"
