@@ -6,14 +6,7 @@ import android.util.Log
 import android.view.Surface
 import java.nio.ByteBuffer
 
-/**
- * Decodes H.264 / H.265 NAL data using Android MediaCodec and renders
- * directly to a [Surface] (e.g. from a SurfaceView or SurfaceHolder).
- *
- * Thread-safety: [queueData] is called from the native receive thread;
- * [start] / [stop] are called from the main thread.
- */
-class VideoRenderer(private val surface: Surface) {
+class VideoRenderer(private var surface: Surface) {
 
     private var codec: MediaCodec? = null
     private var started = false
@@ -22,7 +15,7 @@ class VideoRenderer(private val surface: Surface) {
     fun start(width: Int = 1920, height: Int = 1080) {
         if (started) return
         try {
-            val mime = MediaFormat.MIMETYPE_VIDEO_AVC   // H.264; updated when first frame arrives
+            val mime = MediaFormat.MIMETYPE_VIDEO_AVC
             codec = MediaCodec.createDecoderByType(mime).also { c ->
                 val fmt = MediaFormat.createVideoFormat(mime, width, height)
                 c.configure(fmt, surface, null, 0)
@@ -35,15 +28,17 @@ class VideoRenderer(private val surface: Surface) {
         }
     }
 
-    /**
-     * Queue a raw Annex-B H.264 or H.265 access unit for decoding.
-     * Called from the JNI receive thread.
-     */
+    fun updateSurface(newSurface: Surface) {
+        if (!started) return
+        surface = newSurface
+        stop()
+        start()
+    }
+
     fun queueData(data: ByteArray, isH265: Boolean) {
         val c = codec ?: return
         if (!started) return
 
-        /* If codec type changed, restart with the correct MIME */
         if (this.isH265 != isH265 && data.isNotEmpty()) {
             restartWithMime(if (isH265) MediaFormat.MIMETYPE_VIDEO_HEVC
                             else        MediaFormat.MIMETYPE_VIDEO_AVC)
