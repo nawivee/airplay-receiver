@@ -12,51 +12,54 @@ file(GLOB PLAYFAIR_SRCS      "UxPlay/lib/playfair/*.c")
 list(FILTER UXPLAY_LIB_SRCS EXCLUDE REGEX ".*dnssd\\.c$")
 
 # ---------------------------------------------------------------------------
-# libplist — fetched at configure time
+# libplist — use local copy (FetchContent has network issues)
 # Provides: plist-2.0 (static)
 # ---------------------------------------------------------------------------
-include(FetchContent)
-FetchContent_Declare(
-    libplist
-    GIT_REPOSITORY https://github.com/libimobiledevice/libplist.git
-    GIT_TAG        2.3.0
-    GIT_SHALLOW    TRUE
-)
-FetchContent_Populate(libplist)
+set(LIBPLIST_SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/libplist-local)
 
 # libplist 2.3.0 is autotools-only — build it manually from source
 add_library(plist-2.0 STATIC
-    ${libplist_SOURCE_DIR}/src/plist.c
-    ${libplist_SOURCE_DIR}/src/bplist.c
-    ${libplist_SOURCE_DIR}/src/xplist.c
-    ${libplist_SOURCE_DIR}/src/jplist.c
-    ${libplist_SOURCE_DIR}/src/jsmn.c
-    ${libplist_SOURCE_DIR}/src/oplist.c
-    ${libplist_SOURCE_DIR}/src/out-default.c
-    ${libplist_SOURCE_DIR}/src/out-limd.c
-    ${libplist_SOURCE_DIR}/src/out-plutil.c
-    ${libplist_SOURCE_DIR}/src/base64.c
-    ${libplist_SOURCE_DIR}/src/bytearray.c
-    ${libplist_SOURCE_DIR}/src/hashtable.c
-    ${libplist_SOURCE_DIR}/src/ptrarray.c
-    ${libplist_SOURCE_DIR}/src/time64.c
-    ${libplist_SOURCE_DIR}/libcnary/cnary.c
-    ${libplist_SOURCE_DIR}/libcnary/node.c
-    ${libplist_SOURCE_DIR}/libcnary/node_list.c
+    ${LIBPLIST_SOURCE_DIR}/src/plist.c
+    ${LIBPLIST_SOURCE_DIR}/src/bplist.c
+    ${LIBPLIST_SOURCE_DIR}/src/xplist.c
+    ${LIBPLIST_SOURCE_DIR}/src/jplist.c
+    ${LIBPLIST_SOURCE_DIR}/src/jsmn.c
+    ${LIBPLIST_SOURCE_DIR}/src/oplist.c
+    ${LIBPLIST_SOURCE_DIR}/src/out-default.c
+    ${LIBPLIST_SOURCE_DIR}/src/out-limd.c
+    ${LIBPLIST_SOURCE_DIR}/src/out-plutil.c
+    ${LIBPLIST_SOURCE_DIR}/src/base64.c
+    ${LIBPLIST_SOURCE_DIR}/src/bytearray.c
+    ${LIBPLIST_SOURCE_DIR}/src/hashtable.c
+    ${LIBPLIST_SOURCE_DIR}/src/ptrarray.c
+    ${LIBPLIST_SOURCE_DIR}/src/time64.c
+    ${LIBPLIST_SOURCE_DIR}/libcnary/cnary.c
+    ${LIBPLIST_SOURCE_DIR}/libcnary/node.c
+    ${LIBPLIST_SOURCE_DIR}/libcnary/node_list.c
 )
 target_include_directories(plist-2.0 PUBLIC
-    ${libplist_SOURCE_DIR}/include
-    ${libplist_SOURCE_DIR}/src
-    ${libplist_SOURCE_DIR}/libcnary/include
+    ${LIBPLIST_SOURCE_DIR}/include
+    ${LIBPLIST_SOURCE_DIR}/src
+    ${LIBPLIST_SOURCE_DIR}/libcnary/include
 )
 target_compile_definitions(plist-2.0 PRIVATE HAVE_STRNDUP=1)
 
 # ---------------------------------------------------------------------------
-# OpenSSL — built from source (cloned into openssl-cmake/)
+# OpenSSL — pre-built static libs (KDAB android_openssl)
 # ---------------------------------------------------------------------------
-set(WITH_APPS  OFF CACHE BOOL "" FORCE)
-set(WITH_TESTS OFF CACHE BOOL "" FORCE)
-add_subdirectory(openssl-cmake)
+set(OPENSSL_ABI_DIR ${CMAKE_CURRENT_SOURCE_DIR}/openssl-cmake/ssl_1.1/${CMAKE_ANDROID_ARCH_ABI})
+
+add_library(crypto STATIC IMPORTED)
+set_target_properties(crypto PROPERTIES
+    IMPORTED_LOCATION ${OPENSSL_ABI_DIR}/libcrypto.a
+)
+
+add_library(ssl STATIC IMPORTED)
+set_target_properties(ssl PROPERTIES
+    IMPORTED_LOCATION ${OPENSSL_ABI_DIR}/libssl.a
+)
+
+target_include_directories(crypto INTERFACE ${OPENSSL_ABI_DIR}/include)
 
 # ---------------------------------------------------------------------------
 # aircast shared library
@@ -74,7 +77,6 @@ target_include_directories(aircast PRIVATE
     UxPlay/lib/llhttp
     UxPlay/lib/playfair
     openssl-cmake/include               # OpenSSL headers
-    ${CMAKE_CURRENT_BINARY_DIR}/openssl-cmake  # generated opensslconf.h
 )
 
 target_compile_definitions(aircast PRIVATE
@@ -96,8 +98,9 @@ target_compile_options(aircast PRIVATE
 )
 
 target_link_libraries(aircast
-    plist-2.0           # from FetchContent libplist
-    crypto              # from FetchContent openssl-cmake
+    plist-2.0           # local libplist
+    ${OPENSSL_ABI_DIR}/libcrypto.a   # OpenSSL crypto (static)
+    ${OPENSSL_ABI_DIR}/libssl.a      # OpenSSL ssl (static)
     android             # ANativeWindow, etc.
     log                 # __android_log_print
     mediandk            # AMediaCodec

@@ -1,9 +1,5 @@
 package com.example.aircastreceiver
 
-/**
- * Concrete implementation of [AirPlayNative] that wires the native callbacks
- * to [VideoRenderer], [AudioPlayer], and [MdnsAdvertiser].
- */
 class AirPlayNativeImpl(
     private val video:  VideoRenderer,
     private val audio:  AudioPlayer,
@@ -20,6 +16,10 @@ class AirPlayNativeImpl(
     }
 
     override fun onConnectionState(connected: Boolean) {
-        // Future: update a LiveData / StateFlow that the UI observes
+        onConnectionChanged?.invoke(connected)
+    }
+
+    companion object {
+        var onConnectionChanged: ((Boolean) -> Unit)? = null
     }
 }

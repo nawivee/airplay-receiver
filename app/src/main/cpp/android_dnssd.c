@@ -15,9 +15,9 @@
 #include <stdio.h>
 #include <stdint.h>
 
-#include "UxPlay/lib/dnssd.h"
-#include "UxPlay/lib/dnssdint.h"
-#include "UxPlay/lib/global.h"
+#include "dnssd.h"
+#include "dnssdint.h"
+#include "global.h"
 
 /* -------------------------------------------------------------------------
  * Internal structure

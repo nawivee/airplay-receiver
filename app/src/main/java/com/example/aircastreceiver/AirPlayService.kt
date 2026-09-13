@@ -11,14 +11,6 @@ import android.os.PowerManager
 import android.util.Log
 import android.view.Surface
 
-/**
- * Foreground service that owns the AirPlay receiver lifetime.
- *
- * Start it with an Intent that carries:
- *   EXTRA_SURFACE  — the Surface to render video on
- *   EXTRA_NAME     — display name (e.g. "Living Room TV")
- *   EXTRA_MAC      — device MAC address string "xx:xx:xx:xx:xx:xx"
- */
 class AirPlayService : Service() {
 
     private lateinit var native_:    AirPlayNativeImpl
@@ -27,6 +19,7 @@ class AirPlayService : Service() {
     private lateinit var audio:      AudioPlayer
     private var wakeLock:  PowerManager.WakeLock?  = null
     private var wifiLock:  WifiManager.WifiLock?   = null
+    private var receiverRunning = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -41,40 +34,47 @@ class AirPlayService : Service() {
         val surface = intent?.getParcelableExtra<Surface>(EXTRA_SURFACE)
         val name    = intent?.getStringExtra(EXTRA_NAME)    ?: "AirCast"
         val mac     = intent?.getStringExtra(EXTRA_MAC)     ?: "AA:BB:CC:DD:EE:FF"
+        val port    = intent?.getIntExtra(EXTRA_PORT, 7000) ?: 7000
 
         if (surface == null) {
             Log.e(TAG, "No Surface provided — stopping")
             stopSelf(); return START_NOT_STICKY
         }
 
-        audio  = AudioPlayer().also { it.start() }
-        video  = VideoRenderer(surface).also { it.start() }
-        mdns   = MdnsAdvertiser(this)
+        if (receiverRunning) {
+            video.updateSurface(surface)
+            Log.i(TAG, "Surface updated on rotation")
+        } else {
+            audio  = AudioPlayer().also { it.start() }
+            video  = VideoRenderer(surface).also { it.start() }
+            mdns   = MdnsAdvertiser(this)
 
-        native_ = AirPlayNativeImpl(video, audio, mdns, name)
-        if (!native_.startReceiver(name, mac, 7000, filesDir.absolutePath)) {
-            Log.e(TAG, "Native receiver failed to start")
-            stopSelf(); return START_NOT_STICKY
+            native_ = AirPlayNativeImpl(video, audio, mdns, name)
+            if (!native_.startReceiver(name, mac, port, filesDir.absolutePath)) {
+                Log.e(TAG, "Native receiver failed to start")
+                stopSelf(); return START_NOT_STICKY
+            }
+
+            mdns.start(name, mac, native_.getRaopPort(), native_.getAirPlayPort())
+            updateNotification("Ready — waiting for AirPlay…")
+            Log.i(TAG, "AirPlay receiver ready on ports ${native_.getRaopPort()} / ${native_.getAirPlayPort()}")
+            receiverRunning = true
         }
 
-        mdns.start(name, mac, native_.getRaopPort(), native_.getAirPlayPort())
-        updateNotification("Ready — waiting for AirPlay…")
-        Log.i(TAG, "AirPlay receiver ready on ports ${native_.getRaopPort()} / ${native_.getAirPlayPort()}")
         return START_STICKY
     }
 
     override fun onDestroy() {
-        mdns.stop()
-        native_.stopReceiver()
-        video.stop()
-        audio.stop()
+        if (receiverRunning) {
+            mdns.stop()
+            native_.stopReceiver()
+            video.stop()
+            audio.stop()
+        }
         releaseLocks()
+        AirPlayNativeImpl.onConnectionChanged = null
         super.onDestroy()
     }
-
-    /* ------------------------------------------------------------------
-     * Locks
-     * ---------------------------------------------------------------- */
 
     private fun acquireLocks() {
         val pm = getSystemService(POWER_SERVICE) as PowerManager
@@ -83,7 +83,6 @@ class AirPlayService : Service() {
         val wm = applicationContext.getSystemService(WIFI_SERVICE) as WifiManager
         wifiLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "$TAG:wifi").apply { acquire() }
 
-        /* Allow multicast for mDNS */
         wm.createMulticastLock("$TAG:mcast").acquire()
     }
 
@@ -91,10 +90,6 @@ class AirPlayService : Service() {
         wakeLock?.release(); wakeLock = null
         wifiLock?.release(); wifiLock = null
     }
-
-    /* ------------------------------------------------------------------
-     * Notification helpers
-     * ---------------------------------------------------------------- */
 
     private fun createNotificationChannel() {
         val ch = NotificationChannel(CHANNEL_ID, "AirPlay Receiver",
@@ -119,6 +114,7 @@ class AirPlayService : Service() {
         const val EXTRA_SURFACE = "surface"
         const val EXTRA_NAME    = "name"
         const val EXTRA_MAC     = "mac"
+        const val EXTRA_PORT    = "port"
 
         private const val TAG        = "AirPlayService"
         private const val NOTIF_ID   = 1
